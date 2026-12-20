@@ -91,9 +91,7 @@ async def training_announcement(
     message = await channel.send(
         content=f"<@&{STAFF_ON_TRAINING}>",
         embed=embed,
-        allowed_mentions=discord.AllowedMentions(
-            roles=True
-        )
+        allowed_mentions=discord.AllowedMentions(roles=True)
     )
 
     thread = await message.create_thread(
@@ -150,10 +148,7 @@ async def training_cancelled(
 
     await interaction.channel.send(embed=embed)
 
-    await interaction.channel.edit(
-        locked=True,
-        archived=True
-    )
+    await interaction.channel.edit(locked=True, archived=True)
 
     await log_action(
         f"Training cancelled by {interaction.user.mention}."
@@ -203,10 +198,7 @@ async def training_complete(
 
     await interaction.channel.send(embed=embed)
 
-    await interaction.channel.edit(
-        locked=True,
-        archived=True
-    )
+    await interaction.channel.edit(locked=True, archived=True)
 
     await log_action(
         f"Training completed by {interaction.user.mention}."
@@ -246,9 +238,19 @@ async def training_result(
             junior_mod,
             reason="Training passed"
         )
+
         title = "Training Passed"
         color = discord.Color.green()
         role_message = "Staff Team and Junior Moderator roles granted."
+
+        dm_message = (
+            "Congratulations!\n"
+            "You have successfully passed your training!\n"
+            "You have been promoted to Junior Moderator.\n"
+            "Make sure to read all staff rules and regulations.\n"
+            "We wish you the best of luck in your new role!"
+        )
+
     else:
         await trainee.remove_roles(
             staff_training,
@@ -258,11 +260,32 @@ async def training_result(
             community,
             reason="Training failed"
         )
+
         title = "Training Failed"
         color = discord.Color.red()
         role_message = "Community Member role granted."
 
-    embed = discord.Embed(title=title, color=color)
+        dm_message = (
+            "Training Results\n"
+            "Unfortunately, you did not pass your training.\n"
+            "Your Staff on Training role has been removed.\n"
+            "You have been assigned the Community Member role.\n"
+            "Thank you for your time and effort!"
+        )
+
+    # Send automatic DM to trainee
+    try:
+        await trainee.send(dm_message)
+        print(f"DM successfully sent to {trainee}.")
+    except discord.Forbidden:
+        print(f"Could not DM trainee: {trainee}")
+    except discord.HTTPException as error:
+        print(f"DM failed: {error}")
+
+    embed = discord.Embed(
+        title=title,
+        color=color
+    )
     embed.add_field(name="Host", value=host.mention)
     embed.add_field(name="Co-host", value=co_host.mention)
     embed.add_field(name="Trainee", value=trainee.mention)
