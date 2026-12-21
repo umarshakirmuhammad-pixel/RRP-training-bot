@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 # BOT CONFIGURATION
 # ==========================================
 
-TOKEN = os.getenv("RRP_COMMAND_BOT_TOKEN")
+TOKEN = os.getenv("DISCORD_TOKEN")
 
 # PERMISSION ROLES
 BLACKLIST_PERMISSION = 1563964877394022415
@@ -908,8 +908,6 @@ async def training_result(
             ephemeral=True
         )
 
-    # AUTOMATIC TRAINEE DM
-
     try:
 
         await trainee.send(dm_message)
@@ -917,8 +915,6 @@ async def training_result(
 
     except discord.HTTPException as error:
         print(f"Could not DM trainee: {error}")
-
-    # RESULTS EMBED
 
     embed = discord.Embed(
         title=title,
@@ -1051,7 +1047,7 @@ async def on_ready():
 if not TOKEN:
 
     raise RuntimeError(
-        "RRP_COMMAND_BOT_TOKEN is missing!"
+        "DISCORD_TOKEN is missing!"
     )
 
 
