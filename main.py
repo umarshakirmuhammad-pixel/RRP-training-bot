@@ -15,6 +15,10 @@ TOKEN = os.getenv("DISCORD_TOKEN")
 BLACKLIST_PERMISSION = 1563964877394022415
 TRAINING_PERMISSION = 1564262932945051699
 TRAINING_TEAM = 1564262737331232788
+COMMAND_REMOVAL_PERMISSION = 1563964877394022415
+
+# COMMAND REMOVAL
+FOUNDERSHIP_ROLE = 1569226112087883887
 
 # TRAINING ROLES
 STAFF_ON_TRAINING = 1563964877368852610
@@ -55,6 +59,80 @@ bot = commands.Bot(
     command_prefix="!",
     intents=intents
 )
+
+
+# ==========================================
+# COMMAND REMOVAL CONFIRMATION BUTTON
+# ==========================================
+
+class CommandRemovalView(discord.ui.View):
+
+    def __init__(self, confirmed=False):
+        super().__init__(timeout=None)
+
+        if confirmed:
+            for item in self.children:
+                if isinstance(item, discord.ui.Button):
+                    item.disabled = True
+                    item.label = "Removal Confirmed"
+
+    @discord.ui.button(
+        label="Confirm Removal",
+        style=discord.ButtonStyle.success,
+        custom_id="rrp:confirm_command_removal"
+    )
+    async def confirm_removal(
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button
+    ):
+
+        if not isinstance(interaction.user, discord.Member):
+            return await interaction.response.send_message(
+                "You cannot use this button.",
+                ephemeral=True
+            )
+
+        if not any(
+            role.id == FOUNDERSHIP_ROLE
+            for role in interaction.user.roles
+        ):
+            return await interaction.response.send_message(
+                "Only Foundership can confirm this removal.",
+                ephemeral=True
+            )
+
+        message = interaction.message
+
+        if message is None or not message.embeds:
+            return await interaction.response.send_message(
+                "The announcement could not be found.",
+                ephemeral=True
+            )
+
+        embed = message.embeds[0]
+
+        if embed.title == "COMMAND REMOVAL CONFIRMED":
+            return await interaction.response.send_message(
+                "This command removal has already been confirmed.",
+                ephemeral=True
+            )
+
+        embed.title = "COMMAND REMOVAL CONFIRMED"
+        embed.colour = GREEN
+        embed.add_field(
+            name="Confirmed By",
+            value=interaction.user.mention,
+            inline=False
+        )
+        embed.timestamp = datetime.now(timezone.utc)
+
+        updated_view = CommandRemovalView(confirmed=True)
+
+        await interaction.response.edit_message(
+            embed=embed,
+            view=updated_view
+        )
 
 
 # ==========================================
@@ -1024,6 +1102,82 @@ async def training_failed(
 
 
 # ==========================================
+# 10. COMMAND REMOVAL
+# ==========================================
+
+@bot.tree.command(
+    name="command-removal",
+    description="Announce the removal of an in-game command."
+)
+@app_commands.guild_only()
+@app_commands.describe(
+    member="Discord member being removed",
+    user_name="Discord username",
+    user_id="Discord user ID",
+    roblox_display_name="Roblox display name",
+    roblox_username="Roblox username",
+    roblox_id="Roblox ID",
+    reason="Reason for command removal"
+)
+async def command_removal(
+    interaction: discord.Interaction,
+    member: discord.Member,
+    user_name: str,
+    user_id: str,
+    roblox_display_name: str,
+    roblox_username: str,
+    roblox_id: str,
+    reason: str
+):
+
+    if not has_access(interaction, COMMAND_REMOVAL_PERMISSION):
+        return await interaction.response.send_message(
+            "You do not have permission to use this command.",
+            ephemeral=True
+        )
+
+    await interaction.response.defer(ephemeral=True)
+
+    embed = make_embed(
+        "COMMAND REMOVAL",
+        RED,
+        "An in-game command removal has been requested."
+    )
+
+    add_field(embed, "Discord Member", member.mention)
+    add_field(embed, "Discord Username", user_name)
+    add_field(embed, "Discord ID", user_id)
+    add_field(embed, "Roblox Display Name", roblox_display_name)
+    add_field(embed, "Roblox Username", roblox_username)
+    add_field(embed, "Roblox ID", roblox_id)
+    add_field(embed, "Reason", reason)
+    add_field(embed, "Requested By", interaction.user.mention)
+
+    view = CommandRemovalView()
+
+    try:
+
+        await interaction.channel.send(
+            content=f"<@&{FOUNDERSHIP_ROLE}>",
+            embed=embed,
+            view=view,
+            allowed_mentions=discord.AllowedMentions(roles=True)
+        )
+
+    except discord.HTTPException as error:
+
+        return await interaction.followup.send(
+            f"Could not send the command removal announcement: {error}",
+            ephemeral=True
+        )
+
+    await interaction.followup.send(
+        "Command removal announcement successfully posted.",
+        ephemeral=True
+    )
+
+
+# ==========================================
 # BOT STARTUP
 # ==========================================
 
@@ -1050,5 +1204,8 @@ if not TOKEN:
         "DISCORD_TOKEN is missing!"
     )
 
+
+# Register persistent button so it still works after a restart.
+bot.add_view(CommandRemovalView())
 
 bot.run(TOKEN)
