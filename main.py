@@ -15,10 +15,9 @@ TOKEN = os.getenv("DISCORD_TOKEN")
 BLACKLIST_PERMISSION = 1563964877394022415
 TRAINING_PERMISSION = 1564262932945051699
 TRAINING_TEAM = 1564262737331232788
-COMMAND_REMOVAL_PERMISSION = 1563964877394022415
 
-# COMMAND REMOVAL
-FOUNDERSHIP_ROLE = 1569226112087883887
+# RETIREMENT PERMISSION
+RETIREMENT_PERMISSION = 1563964877394022415
 
 # TRAINING ROLES
 STAFF_ON_TRAINING = 1563964877368852610
@@ -40,11 +39,18 @@ ANNOUNCEMENT_CHANNEL = 1563964878811570204
 RESULTS_CHANNEL = 1574040892677824553
 LOG_CHANNEL = 1582890767058206751
 
+# RETIREMENT CHANNELS
+RETIREMENT_PUBLIC_CHANNEL = 1582278018548899890
+RETIREMENT_REQUEST_CHANNEL = 1563964879201767457
+RETIREMENT_LOG_CHANNEL = 1585157073015013517
+RETIREMENT_PING_ROLE = 1569226112087883887
+
 # COLOURS
 RED = discord.Colour.red()
 ORANGE = discord.Colour.orange()
 GREEN = discord.Colour.green()
 BLUE = discord.Colour.blue()
+PURPLE = discord.Colour.purple()
 
 
 # ==========================================
@@ -59,80 +65,6 @@ bot = commands.Bot(
     command_prefix="!",
     intents=intents
 )
-
-
-# ==========================================
-# COMMAND REMOVAL CONFIRMATION BUTTON
-# ==========================================
-
-class CommandRemovalView(discord.ui.View):
-
-    def __init__(self, confirmed=False):
-        super().__init__(timeout=None)
-
-        if confirmed:
-            for item in self.children:
-                if isinstance(item, discord.ui.Button):
-                    item.disabled = True
-                    item.label = "Removal Confirmed"
-
-    @discord.ui.button(
-        label="Confirm Removal",
-        style=discord.ButtonStyle.success,
-        custom_id="rrp:confirm_command_removal"
-    )
-    async def confirm_removal(
-        self,
-        interaction: discord.Interaction,
-        button: discord.ui.Button
-    ):
-
-        if not isinstance(interaction.user, discord.Member):
-            return await interaction.response.send_message(
-                "You cannot use this button.",
-                ephemeral=True
-            )
-
-        if not any(
-            role.id == FOUNDERSHIP_ROLE
-            for role in interaction.user.roles
-        ):
-            return await interaction.response.send_message(
-                "Only Foundership can confirm this removal.",
-                ephemeral=True
-            )
-
-        message = interaction.message
-
-        if message is None or not message.embeds:
-            return await interaction.response.send_message(
-                "The announcement could not be found.",
-                ephemeral=True
-            )
-
-        embed = message.embeds[0]
-
-        if embed.title == "COMMAND REMOVAL CONFIRMED":
-            return await interaction.response.send_message(
-                "This command removal has already been confirmed.",
-                ephemeral=True
-            )
-
-        embed.title = "COMMAND REMOVAL CONFIRMED"
-        embed.colour = GREEN
-        embed.add_field(
-            name="Confirmed By",
-            value=interaction.user.mention,
-            inline=False
-        )
-        embed.timestamp = datetime.now(timezone.utc)
-
-        updated_view = CommandRemovalView(confirmed=True)
-
-        await interaction.response.edit_message(
-            embed=embed,
-            view=updated_view
-        )
 
 
 # ==========================================
@@ -1102,35 +1034,47 @@ async def training_failed(
 
 
 # ==========================================
-# 10. COMMAND REMOVAL
+# 10. RETIREMENT
 # ==========================================
 
 @bot.tree.command(
-    name="command-removal",
-    description="Announce the removal of an in-game command."
+    name="retirement",
+    description="Announce a staff member's retirement."
 )
 @app_commands.guild_only()
 @app_commands.describe(
-    member="Discord member being removed",
-    user_name="Discord username",
-    user_id="Discord user ID",
-    roblox_display_name="Roblox display name",
+    member="Staff member retiring",
+    roblox_display="Roblox display name",
+    roblox_id="Roblox user ID",
     roblox_username="Roblox username",
-    roblox_id="Roblox ID",
-    reason="Reason for command removal"
+    retired_day="Retirement date",
+    reason="Reason for retirement",
+    tributes="Tributes or farewell message"
 )
-async def command_removal(
+async def retirement(
     interaction: discord.Interaction,
     member: discord.Member,
-    user_name: str,
-    user_id: str,
-    roblox_display_name: str,
-    roblox_username: str,
+    roblox_display: str,
     roblox_id: str,
-    reason: str
+    roblox_username: str,
+    retired_day: str,
+    reason: str,
+    tributes: str = "Not provided"
 ):
 
-    if not has_access(interaction, COMMAND_REMOVAL_PERMISSION):
+    if not isinstance(interaction.user, discord.Member):
+        return await interaction.response.send_message(
+            "This command can only be used in the server.",
+            ephemeral=True
+        )
+
+    if not (
+        interaction.user.guild_permissions.administrator
+        or any(
+            role.id == RETIREMENT_PERMISSION
+            for role in interaction.user.roles
+        )
+    ):
         return await interaction.response.send_message(
             "You do not have permission to use this command.",
             ephemeral=True
@@ -1138,41 +1082,183 @@ async def command_removal(
 
     await interaction.response.defer(ephemeral=True)
 
-    embed = make_embed(
-        "COMMAND REMOVAL",
-        RED,
-        "An in-game command removal has been requested."
+    # PUBLIC RETIREMENT ANNOUNCEMENT
+
+    public_embed = make_embed(
+        "STAFF RETIREMENT",
+        PURPLE,
+        f"{member.mention} has officially retired from RRP."
     )
 
-    add_field(embed, "Discord Member", member.mention)
-    add_field(embed, "Discord Username", user_name)
-    add_field(embed, "Discord ID", user_id)
-    add_field(embed, "Roblox Display Name", roblox_display_name)
-    add_field(embed, "Roblox Username", roblox_username)
-    add_field(embed, "Roblox ID", roblox_id)
-    add_field(embed, "Reason", reason)
-    add_field(embed, "Requested By", interaction.user.mention)
+    add_field(
+        public_embed,
+        "Discord Username",
+        member.name
+    )
 
-    view = CommandRemovalView()
+    add_field(
+        public_embed,
+        "Discord Display Name",
+        member.display_name
+    )
 
-    try:
+    add_field(
+        public_embed,
+        "Discord ID",
+        member.id
+    )
 
-        await interaction.channel.send(
-            content=f"<@&{FOUNDERSHIP_ROLE}>",
-            embed=embed,
-            view=view,
-            allowed_mentions=discord.AllowedMentions(roles=True)
-        )
+    add_field(
+        public_embed,
+        "Roblox Display Name",
+        roblox_display
+    )
 
-    except discord.HTTPException as error:
+    add_field(
+        public_embed,
+        "Roblox ID",
+        roblox_id
+    )
 
-        return await interaction.followup.send(
-            f"Could not send the command removal announcement: {error}",
-            ephemeral=True
-        )
+    add_field(
+        public_embed,
+        "Roblox Username",
+        roblox_username
+    )
+
+    add_field(
+        public_embed,
+        "Retirement Date",
+        retired_day
+    )
+
+    add_field(
+        public_embed,
+        "Reason",
+        reason
+    )
+
+    add_field(
+        public_embed,
+        "Tributes",
+        tributes
+    )
+
+    # COMMAND REMOVAL ANNOUNCEMENT
+
+    request_embed = make_embed(
+        "RETIREMENT | COMMAND REMOVAL",
+        PURPLE,
+        f"A retirement has been announced for {member.mention}."
+    )
+
+    add_field(
+        request_embed,
+        "Retiring Member",
+        member.mention
+    )
+
+    add_field(
+        request_embed,
+        "Discord ID",
+        member.id
+    )
+
+    add_field(
+        request_embed,
+        "Retirement Date",
+        retired_day
+    )
+
+    add_field(
+        request_embed,
+        "Action Required",
+        "Please process the required staff role and command removals."
+    )
+
+    # STAFF LOG
+
+    log_embed = make_embed(
+        "RETIREMENT | STAFF RECORD",
+        PURPLE
+    )
+
+    add_field(log_embed, "Retiring Member", member.mention)
+    add_field(log_embed, "Discord Username", member.name)
+    add_field(log_embed, "Discord Display Name", member.display_name)
+    add_field(log_embed, "Discord ID", member.id)
+    add_field(log_embed, "Roblox Display Name", roblox_display)
+    add_field(log_embed, "Roblox ID", roblox_id)
+    add_field(log_embed, "Roblox Username", roblox_username)
+    add_field(log_embed, "Retirement Date", retired_day)
+    add_field(log_embed, "Reason", reason)
+    add_field(log_embed, "Tributes", tributes)
+    add_field(log_embed, "Processed By", interaction.user.mention)
+
+    # DM TO RETIRING MEMBER
+
+    dm_embed = make_embed(
+        "RETIREMENT CONFIRMATION",
+        PURPLE,
+        "Your retirement from RRP has been announced."
+    )
+
+    add_field(dm_embed, "Retirement Date", retired_day)
+    add_field(dm_embed, "Reason", reason)
+    add_field(dm_embed, "Tributes", tributes)
+
+    # SEND MESSAGES
+
+    public_sent = await send_channel_message(
+        interaction.guild,
+        RETIREMENT_PUBLIC_CHANNEL,
+        public_embed
+    )
+
+    log_sent = await send_channel_message(
+        interaction.guild,
+        RETIREMENT_LOG_CHANNEL,
+        log_embed
+    )
+
+    dm_sent = await send_dm(
+        member.id,
+        dm_embed
+    )
+
+    # SEND COMMAND REMOVAL REQUEST WITH ROLE PING
+
+    request_sent = False
+
+    request_channel = await get_channel(
+        RETIREMENT_REQUEST_CHANNEL
+    )
+
+    if request_channel:
+
+        try:
+
+            await request_channel.send(
+                content=f"<@&{RETIREMENT_PING_ROLE}>",
+                embed=request_embed,
+                allowed_mentions=discord.AllowedMentions(
+                    roles=True
+                )
+            )
+
+            request_sent = True
+
+        except discord.HTTPException as error:
+            print(f"Retirement request failed: {error}")
+
+    # RESULT
 
     await interaction.followup.send(
-        "Command removal announcement successfully posted.",
+        "**Retirement announcement processed.**\n"
+        f"Public announcement: {'Sent' if public_sent else 'Failed'}\n"
+        f"Command removal request: {'Sent' if request_sent else 'Failed'}\n"
+        f"Staff log: {'Sent' if log_sent else 'Failed'}\n"
+        f"DM: {'Sent' if dm_sent else 'Failed'}",
         ephemeral=True
     )
 
@@ -1204,8 +1290,5 @@ if not TOKEN:
         "DISCORD_TOKEN is missing!"
     )
 
-
-# Register persistent button so it still works after a restart.
-bot.add_view(CommandRemovalView())
 
 bot.run(TOKEN)
