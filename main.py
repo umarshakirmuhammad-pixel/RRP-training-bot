@@ -66,6 +66,9 @@ bot = commands.Bot(
     intents=intents
 )
 
+retirement_view_registered = False
+confirmed_retirement_messages = set()
+
 
 # ==========================================
 # HELPER FUNCTIONS
@@ -103,7 +106,6 @@ def add_field(embed, name, value):
 
     value = str(value) if value else "Not provided"
 
-    # Discord embed field values have a 1024-character limit.
     if len(value) > 1024:
         value = value[:1021] + "..."
 
@@ -261,6 +263,151 @@ def allowed_training():
         )
 
     return app_commands.check(predicate)
+
+
+# ==========================================
+# RETIREMENT CONFIRMATION BUTTON
+# ==========================================
+
+class RetirementConfirmView(discord.ui.View):
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="Confirm Retirement",
+        style=discord.ButtonStyle.success,
+        custom_id="rrp:retirement_confirm"
+    )
+    async def confirm_retirement(
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button
+    ):
+
+        # Only the specified role can confirm.
+        if not isinstance(interaction.user, discord.Member):
+            return await interaction.response.send_message(
+                "This button can only be used in the server.",
+                ephemeral=True
+            )
+
+        has_confirmation_role = any(
+            role.id == RETIREMENT_PING_ROLE
+            for role in interaction.user.roles
+        )
+
+        if not has_confirmation_role:
+            return await interaction.response.send_message(
+                "You do not have permission to confirm this retirement.",
+                ephemeral=True
+            )
+
+        message = interaction.message
+
+        if message is None:
+            return await interaction.response.send_message(
+                "Could not find the retirement request.",
+                ephemeral=True
+            )
+
+        if message.id in confirmed_retirement_messages:
+            return await interaction.response.send_message(
+                "This retirement has already been confirmed.",
+                ephemeral=True
+            )
+
+        if not message.embeds:
+            return await interaction.response.send_message(
+                "The retirement request embed could not be found.",
+                ephemeral=True
+            )
+
+        # Prevent duplicate confirmations during processing.
+        confirmed_retirement_messages.add(message.id)
+
+        await interaction.response.defer()
+
+        try:
+
+            # Update the original request embed.
+            updated_embed = message.embeds[0].copy()
+
+            updated_embed.add_field(
+                name="Confirmation Status",
+                value="Confirmed",
+                inline=False
+            )
+
+            updated_embed.add_field(
+                name="Confirmed By",
+                value=interaction.user.mention,
+                inline=False
+            )
+
+            updated_embed.timestamp = datetime.now(timezone.utc)
+
+            # Disable the button after confirmation.
+            for item in self.children:
+                if isinstance(item, discord.ui.Button):
+                    item.disabled = True
+                    item.label = "Retirement Confirmed"
+
+            await interaction.edit_original_response(
+                content=message.content,
+                embed=updated_embed,
+                view=self
+            )
+
+            # Notify the request channel.
+            await interaction.followup.send(
+                f"Retirement request confirmed by {interaction.user.mention}.",
+                allowed_mentions=discord.AllowedMentions.none()
+            )
+
+            # Send confirmation to the retirement staff log.
+            log_embed = make_embed(
+                "RETIREMENT CONFIRMED",
+                GREEN,
+                "A retirement command-removal request has been confirmed."
+            )
+
+            add_field(
+                log_embed,
+                "Confirmed By",
+                interaction.user.mention
+            )
+
+            add_field(
+                log_embed,
+                "Confirmation Message",
+                message.jump_url
+            )
+
+            await send_channel_message(
+                interaction.guild,
+                RETIREMENT_LOG_CHANNEL,
+                log_embed
+            )
+
+        except discord.HTTPException as error:
+
+            confirmed_retirement_messages.discard(message.id)
+
+            print(f"Retirement confirmation failed: {error}")
+
+            for item in self.children:
+                if isinstance(item, discord.ui.Button):
+                    item.disabled = False
+                    item.label = "Confirm Retirement"
+
+            try:
+                await interaction.followup.send(
+                    "Confirmation could not be completed. Please try again.",
+                    ephemeral=True
+                )
+            except discord.HTTPException:
+                pass
 
 
 # ==========================================
@@ -1090,8 +1237,6 @@ async def retirement(
 
     await interaction.response.defer(ephemeral=True)
 
-    # ALL RETIREMENT DETAILS
-
     details = [
         ("Discord Username", member.name),
         ("Discord Display Name", member.display_name),
@@ -1202,7 +1347,7 @@ async def retirement(
         dm_embed
     )
 
-    # SEND COMMAND REMOVAL REQUEST WITH ROLE PING
+    # SEND COMMAND REMOVAL REQUEST WITH CONFIRMATION BUTTON
 
     request_sent = False
 
@@ -1217,6 +1362,7 @@ async def retirement(
             await request_channel.send(
                 content=f"<@&{RETIREMENT_PING_ROLE}>",
                 embed=request_embed,
+                view=RetirementConfirmView(),
                 allowed_mentions=discord.AllowedMentions(
                     roles=True
                 )
@@ -1246,6 +1392,12 @@ async def retirement(
 @bot.event
 async def on_ready():
 
+    global retirement_view_registered
+
+    if not retirement_view_registered:
+        bot.add_view(RetirementConfirmView())
+        retirement_view_registered = True
+
     try:
 
         synced = await bot.tree.sync()
@@ -1259,6 +1411,10 @@ async def on_ready():
     print(f"Logged in as {bot.user}")
     print("RRP Combined Bot is ready!")
 
+
+# ==========================================
+# START BOT
+# ==========================================
 
 if not TOKEN:
 
