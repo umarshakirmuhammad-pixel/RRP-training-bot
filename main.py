@@ -1,4 +1,3 @@
-
 import os
 import discord
 from discord import app_commands
@@ -17,6 +16,9 @@ TRAINING_PERMISSION = 1564262932945051699
 TRAINING_TEAM = 1564262737331232788
 COMMAND_REMOVAL_PERMISSION = 1563964877394022415
 RETIREMENT_PERMISSION = 1563964877394022415
+
+# SERVER ANNOUNCEMENT PERMISSION
+SERVER_ANNOUNCEMENT_PERMISSION = 1563964877394022415
 
 # COMMAND REMOVAL
 FOUNDERSHIP_ROLE = 1569226112087883887
@@ -44,6 +46,18 @@ RETIREMENT_PUBLIC_CHANNEL = 1582278018548899890
 RETIREMENT_REQUEST_CHANNEL = 1563964879201767457
 RETIREMENT_LOG_CHANNEL = 1585157073015013517
 RETIREMENT_PING_ROLE = 1569226112087883887
+
+# SERVER ANNOUNCEMENT SETTINGS
+SERVER_ANNOUNCEMENT_CHANNEL = 1571205796916887864
+SERVER_PING_ROLE = 1571408000004923523
+
+SERVER_NAME = "🚨[RRP] Realistic RP"
+SERVER_OWNER_NAME = "DragonSlayer"
+SERVER_CODE = "ctq60qw6"
+
+SERVER_QUICK_JOIN = (
+    "https://www.roblox.com/share?v=v2&code=5ihdm3h6np36hg"
+)
 
 # COLOURS
 RED = discord.Colour.red()
@@ -477,6 +491,41 @@ class RetirementConfirmView(discord.ui.View):
                 )
             except discord.HTTPException:
                 pass
+
+
+# ==========================================
+# SERVER ANNOUNCEMENT BUTTONS
+# ==========================================
+
+class ServerAnnouncementView(discord.ui.View):
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+        self.add_item(
+            discord.ui.Button(
+                label="Quick Join",
+                style=discord.ButtonStyle.link,
+                url=SERVER_QUICK_JOIN
+            )
+        )
+
+    @discord.ui.button(
+        label="Copy Server Code",
+        style=discord.ButtonStyle.secondary,
+        custom_id="rrp:copy_server_code"
+    )
+    async def copy_server_code(
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button
+    ):
+
+        await interaction.response.send_message(
+            f"Server Code:\n```{SERVER_CODE}```\n"
+            "You can copy the code above.",
+            ephemeral=True
+        )
 
 
 # ==========================================
@@ -1527,6 +1576,129 @@ async def retirement(
 
 
 # ==========================================
+# 12. SERVER STARTUP
+# ==========================================
+
+@bot.tree.command(
+    name="server-startup",
+    description="Announce that the RRP server is starting."
+)
+@app_commands.guild_only()
+async def server_startup(interaction: discord.Interaction):
+
+    if not has_access(interaction, SERVER_ANNOUNCEMENT_PERMISSION):
+        return await interaction.response.send_message(
+            "You do not have permission to use this command.",
+            ephemeral=True
+        )
+
+    await interaction.response.defer(ephemeral=True)
+
+    channel = await get_channel(SERVER_ANNOUNCEMENT_CHANNEL)
+
+    if channel is None:
+        return await interaction.followup.send(
+            "Server announcement channel not found.",
+            ephemeral=True
+        )
+
+    embed = make_embed(
+        "🚨 SERVER STARTUP",
+        GREEN,
+        "The RRP server is starting! Join us in-game."
+    )
+
+    add_field(embed, "Server Name", SERVER_NAME)
+    add_field(embed, "Server Owner", SERVER_OWNER_NAME)
+    add_field(embed, "Server Code", f"`{SERVER_CODE}`")
+
+    try:
+
+        message = await channel.send(
+            content=f"<@&{SERVER_PING_ROLE}>",
+            embed=embed,
+            view=ServerAnnouncementView(),
+            allowed_mentions=discord.AllowedMentions(roles=True)
+        )
+
+    except discord.HTTPException as error:
+        return await interaction.followup.send(
+            f"Could not send startup announcement: {error}",
+            ephemeral=True
+        )
+
+    await interaction.followup.send(
+        f"Server startup announcement sent!\n{message.jump_url}",
+        ephemeral=True
+    )
+
+
+# ==========================================
+# 13. SERVER STATUS
+# ==========================================
+
+@bot.tree.command(
+    name="server-status",
+    description="Announce the current RRP server status."
+)
+@app_commands.guild_only()
+@app_commands.describe(
+    player_count="Current number of players in the server"
+)
+async def server_status(
+    interaction: discord.Interaction,
+    player_count: app_commands.Range[int, 0, 100000]
+):
+
+    if not has_access(interaction, SERVER_ANNOUNCEMENT_PERMISSION):
+        return await interaction.response.send_message(
+            "You do not have permission to use this command.",
+            ephemeral=True
+        )
+
+    await interaction.response.defer(ephemeral=True)
+
+    channel = await get_channel(SERVER_ANNOUNCEMENT_CHANNEL)
+
+    if channel is None:
+        return await interaction.followup.send(
+            "Server announcement channel not found.",
+            ephemeral=True
+        )
+
+    embed = make_embed(
+        "📊 SERVER STATUS",
+        BLUE,
+        "Here is the latest RRP server status."
+    )
+
+    add_field(embed, "Server Name", SERVER_NAME)
+    add_field(embed, "Server Owner", SERVER_OWNER_NAME)
+    add_field(embed, "Player Count", f"{player_count} players")
+    add_field(embed, "Server Code", f"`{SERVER_CODE}`")
+
+    try:
+
+        message = await channel.send(
+            content=f"<@&{SERVER_PING_ROLE}>",
+            embed=embed,
+            view=ServerAnnouncementView(),
+            allowed_mentions=discord.AllowedMentions(roles=True)
+        )
+
+    except discord.HTTPException as error:
+        return await interaction.followup.send(
+            f"Could not send server status: {error}",
+            ephemeral=True
+        )
+
+    await interaction.followup.send(
+        f"Server status announcement sent!\n{message.jump_url}",
+        ephemeral=True
+    )
+
+
+# ==========================================
 # BOT STARTUP
 # ==========================================
 
@@ -1539,6 +1711,7 @@ async def on_ready():
 
         bot.add_view(CommandRemovalView())
         bot.add_view(RetirementConfirmView())
+        bot.add_view(ServerAnnouncementView())
 
         views_registered = True
 
