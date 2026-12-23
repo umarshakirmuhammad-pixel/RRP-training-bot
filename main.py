@@ -101,9 +101,15 @@ def make_embed(title, colour, description=None):
 
 def add_field(embed, name, value):
 
+    value = str(value) if value else "Not provided"
+
+    # Discord embed field values have a 1024-character limit.
+    if len(value) > 1024:
+        value = value[:1021] + "..."
+
     embed.add_field(
         name=name,
-        value=str(value) if value else "Not provided",
+        value=value,
         inline=False
     )
 
@@ -128,7 +134,7 @@ def add_proofs(embed, attachments):
 
         embed.add_field(
             name="Proof / Evidence",
-            value="\n".join(links),
+            value="\n".join(links)[:1024],
             inline=False
         )
 
@@ -1044,6 +1050,7 @@ async def training_failed(
 @app_commands.guild_only()
 @app_commands.describe(
     member="Staff member retiring",
+    rank="Staff rank before retirement",
     roblox_display="Roblox display name",
     roblox_id="Roblox user ID",
     roblox_username="Roblox username",
@@ -1054,6 +1061,7 @@ async def training_failed(
 async def retirement(
     interaction: discord.Interaction,
     member: discord.Member,
+    rank: str,
     roblox_display: str,
     roblox_id: str,
     roblox_username: str,
@@ -1082,6 +1090,21 @@ async def retirement(
 
     await interaction.response.defer(ephemeral=True)
 
+    # ALL RETIREMENT DETAILS
+
+    details = [
+        ("Discord Username", member.name),
+        ("Discord Display Name", member.display_name),
+        ("Discord ID", member.id),
+        ("Staff Rank", rank),
+        ("Roblox Display Name", roblox_display),
+        ("Roblox Username", roblox_username),
+        ("Roblox ID", roblox_id),
+        ("Retirement Date", retired_day),
+        ("Reason", reason),
+        ("Tributes", tributes)
+    ]
+
     # PUBLIC RETIREMENT ANNOUNCEMENT
 
     public_embed = make_embed(
@@ -1090,90 +1113,39 @@ async def retirement(
         f"{member.mention} has officially retired from RRP."
     )
 
-    add_field(
-        public_embed,
-        "Discord Username",
-        member.name
-    )
+    for name, value in details:
+        add_field(public_embed, name, value)
 
-    add_field(
-        public_embed,
-        "Discord Display Name",
-        member.display_name
-    )
-
-    add_field(
-        public_embed,
-        "Discord ID",
-        member.id
-    )
-
-    add_field(
-        public_embed,
-        "Roblox Display Name",
-        roblox_display
-    )
-
-    add_field(
-        public_embed,
-        "Roblox ID",
-        roblox_id
-    )
-
-    add_field(
-        public_embed,
-        "Roblox Username",
-        roblox_username
-    )
-
-    add_field(
-        public_embed,
-        "Retirement Date",
-        retired_day
-    )
-
-    add_field(
-        public_embed,
-        "Reason",
-        reason
-    )
-
-    add_field(
-        public_embed,
-        "Tributes",
-        tributes
-    )
-
-    # COMMAND REMOVAL ANNOUNCEMENT
+    # COMMAND REMOVAL REQUEST
 
     request_embed = make_embed(
-        "RETIREMENT | COMMAND REMOVAL",
+        "RETIREMENT | COMMAND REMOVAL REQUEST",
         PURPLE,
-        f"A retirement has been announced for {member.mention}."
+        (
+            f"A staff member has officially retired from RRP.\n\n"
+            f"Please process the required role and command removals "
+            f"for {member.mention}."
+        )
+    )
+
+    for name, value in details:
+        add_field(request_embed, name, value)
+
+    add_field(
+        request_embed,
+        "Required Actions",
+        (
+            "1. Remove the member's staff roles.\n"
+            "2. Remove their staff commands and permissions.\n"
+            "3. Update the staff records.\n"
+            "4. Confirm once the removal process is complete."
+        )
     )
 
     add_field(
         request_embed,
-        "Retiring Member",
-        member.mention
-    )
-
-    add_field(
-        request_embed,
-        "Discord ID",
-        member.id
-    )
-
-    add_field(
-        request_embed,
-        "Retirement Date",
-        retired_day
-    )
-
-    add_field(
-        request_embed,
-        "Action Required",
-        "Please process the required staff role and command removals."
+        "Processed By",
+        interaction.user.mention
     )
 
     # STAFF LOG
@@ -1184,16 +1156,15 @@ async def retirement(
     )
 
     add_field(log_embed, "Retiring Member", member.mention)
-    add_field(log_embed, "Discord Username", member.name)
-    add_field(log_embed, "Discord Display Name", member.display_name)
-    add_field(log_embed, "Discord ID", member.id)
-    add_field(log_embed, "Roblox Display Name", roblox_display)
-    add_field(log_embed, "Roblox ID", roblox_id)
-    add_field(log_embed, "Roblox Username", roblox_username)
-    add_field(log_embed, "Retirement Date", retired_day)
-    add_field(log_embed, "Reason", reason)
-    add_field(log_embed, "Tributes", tributes)
-    add_field(log_embed, "Processed By", interaction.user.mention)
+
+    for name, value in details:
+        add_field(log_embed, name, value)
+
+    add_field(
+        log_embed,
+        "Processed By",
+        interaction.user.mention
+    )
 
     # DM TO RETIRING MEMBER
 
@@ -1203,11 +1174,12 @@ async def retirement(
         "Your retirement from RRP has been announced."
     )
 
+    add_field(dm_embed, "Staff Rank", rank)
     add_field(dm_embed, "Retirement Date", retired_day)
     add_field(dm_embed, "Reason", reason)
     add_field(dm_embed, "Tributes", tributes)
 
-    # SEND MESSAGES
+    # SEND PUBLIC ANNOUNCEMENT
 
     public_sent = await send_channel_message(
         interaction.guild,
@@ -1215,11 +1187,15 @@ async def retirement(
         public_embed
     )
 
+    # SEND STAFF LOG
+
     log_sent = await send_channel_message(
         interaction.guild,
         RETIREMENT_LOG_CHANNEL,
         log_embed
     )
+
+    # SEND DM
 
     dm_sent = await send_dm(
         member.id,
