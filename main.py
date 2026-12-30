@@ -1,3 +1,4 @@
+
 import os
 import json
 import discord
@@ -5,63 +6,24 @@ from discord import app_commands
 from discord.ext import commands
 from datetime import datetime, timezone
 
-# ==========================================
+# ==================================================
 # BOT CONFIGURATION
-# ==========================================
+# ==================================================
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 CONFIG_FILE = "rrp_config.json"
 
-# PERMISSION ROLES
-BLACKLIST_PERMISSION = 1563964877394022415
-TRAINING_PERMISSION = 1564262932945051699
-TRAINING_TEAM = 1564262737331232788
-COMMAND_REMOVAL_PERMISSION = 1563964877394022415
-RETIREMENT_PERMISSION = 1563964877394022415
-SERVER_ANNOUNCEMENT_PERMISSION = 1563964877394022415
-
-# COMMAND REMOVAL
-FOUNDERSHIP_ROLE = 1569226112087883887
-
-# TRAINING ROLES
-STAFF_ON_TRAINING = 1563964877368852610
-STAFF_TEAM = 1563964877368852608
-JUNIOR_MODERATOR = 1563964877385760900
-COMMUNITY_MEMBER = 1563964877368852603
-TRAINING_WARNING_ROLE = 1584163181406851182
-
-# BLACKLIST CHANNELS
-BLACKLIST_PUBLIC_CHANNEL = 1563964878220165172
-BLACKLIST_LOG_CHANNEL = 1584164467217006623
-
-# TRAINING CHANNELS
-TRAINING_PUBLIC_CHANNEL = 1563964879000567858
-TRAINING_LOG_CHANNEL = 1564239531543236608
-ANNOUNCEMENT_CHANNEL = 1563964878811570204
-RESULTS_CHANNEL = 1574040892677824553
-LOG_CHANNEL = 1582890767058206751
-
-# RETIREMENT CHANNELS
-RETIREMENT_PUBLIC_CHANNEL = 1582278018548899890
-RETIREMENT_REQUEST_CHANNEL = 1563964879201767457
-RETIREMENT_LOG_CHANNEL = 1585157073015013517
-RETIREMENT_PING_ROLE = 1569226112087883887
-
-# SERVER ANNOUNCEMENT SETTINGS
-SERVER_ANNOUNCEMENT_CHANNEL = 1571205796916887864
-SERVER_PING_ROLE = 1571408000004923523
+RRP_GUILD_ID = 1563964877343821895
+MY_GUILD_ID = 1509231761329098862
 
 SERVER_NAME = "🚨[RRP] Realistic RP"
 SERVER_OWNER_NAME = "DragonSlayer"
 SERVER_CODE = "ctq60qw6"
+SERVER_QUICK_JOIN = "https://www.roblox.com/share?v=v2&code=5ihdm3h6np36hg"
 
-SERVER_QUICK_JOIN = (
-    "https://www.roblox.com/share?v=v2&code=5ihdm3h6np36hg"
-)
-
-# ==========================================
-# CONFIGURATION PANEL SETTINGS
-# ==========================================
+# ==================================================
+# CONFIGURATION SETTINGS
+# ==================================================
 
 CHANNEL_SETTINGS = {
     "BLACKLIST_PUBLIC_CHANNEL": "Blacklist Public Channel",
@@ -99,60 +61,180 @@ CONFIG_SETTINGS = {
     **ROLE_SETTINGS,
 }
 
+# Original RRP configuration
 DEFAULT_CONFIG = {
-    name: globals()[name]
-    for name in CONFIG_SETTINGS
+    "BLACKLIST_PERMISSION": 1563964877394022415,
+    "TRAINING_PERMISSION": 1564262932945051699,
+    "TRAINING_TEAM": 1564262737331232788,
+    "COMMAND_REMOVAL_PERMISSION": 1563964877394022415,
+    "RETIREMENT_PERMISSION": 1563964877394022415,
+    "SERVER_ANNOUNCEMENT_PERMISSION": 1563964877394022415,
+
+    "FOUNDERSHIP_ROLE": 1569226112087883887,
+
+    "STAFF_ON_TRAINING": 1563964877368852610,
+    "STAFF_TEAM": 1563964877368852608,
+    "JUNIOR_MODERATOR": 1563964877385760900,
+    "COMMUNITY_MEMBER": 1563964877368852603,
+    "TRAINING_WARNING_ROLE": 1584163181406851182,
+
+    "BLACKLIST_PUBLIC_CHANNEL": 1563964878220165172,
+    "BLACKLIST_LOG_CHANNEL": 1584164467217006623,
+
+    "TRAINING_PUBLIC_CHANNEL": 1563964879000567858,
+    "TRAINING_LOG_CHANNEL": 1564239531543236608,
+    "ANNOUNCEMENT_CHANNEL": 1563964878811570204,
+    "RESULTS_CHANNEL": 1574040892677824553,
+    "LOG_CHANNEL": 1582890767058206751,
+
+    "RETIREMENT_PUBLIC_CHANNEL": 1582278018548899890,
+    "RETIREMENT_REQUEST_CHANNEL": 1563964879201767457,
+    "RETIREMENT_LOG_CHANNEL": 1585157073015013517,
+    "RETIREMENT_PING_ROLE": 1569226112087883887,
+
+    "SERVER_ANNOUNCEMENT_CHANNEL": 1571205796916887864,
+    "SERVER_PING_ROLE": 1571408000004923523,
+}
+
+EMPTY_CONFIG = {name: 0 for name in CONFIG_SETTINGS}
+
+# ==================================================
+# MULTI-SERVER CONFIGURATION STORAGE
+# ==================================================
+
+config_data = {
+    "rrp_guild_id": str(RRP_GUILD_ID),
+    "guilds": {}
 }
 
 
 def save_config():
-    """Save the current configuration to JSON."""
-    data = {
-        name: int(globals()[name])
-        for name in CONFIG_SETTINGS
-    }
-
     temporary_file = CONFIG_FILE + ".tmp"
 
     with open(temporary_file, "w", encoding="utf-8") as file:
-        json.dump(data, file, indent=4)
+        json.dump(config_data, file, indent=4)
 
     os.replace(temporary_file, CONFIG_FILE)
 
 
 def load_config():
-    """Load saved settings, keeping defaults for invalid values."""
+    global config_data
+
     if not os.path.exists(CONFIG_FILE):
+        config_data["guilds"][str(RRP_GUILD_ID)] = DEFAULT_CONFIG.copy()
+        config_data["guilds"][str(MY_GUILD_ID)] = EMPTY_CONFIG.copy()
         save_config()
         return
 
     try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as file:
-            data = json.load(file)
+            loaded = json.load(file)
 
-        for name in CONFIG_SETTINGS:
-            value = data.get(name)
+        # New multi-server format
+        if isinstance(loaded, dict) and isinstance(loaded.get("guilds"), dict):
+            config_data["rrp_guild_id"] = str(
+                loaded.get("rrp_guild_id", RRP_GUILD_ID)
+            )
+            config_data["guilds"] = loaded["guilds"]
 
-            if isinstance(value, int) and value > 0:
-                globals()[name] = value
+        else:
+            # Old flat configuration: migrate it only to RRP.
+            migrated = EMPTY_CONFIG.copy()
 
-    except (OSError, json.JSONDecodeError, TypeError) as error:
-        print(f"Could not load config: {error}")
+            for name in CONFIG_SETTINGS:
+                value = loaded.get(name) if isinstance(loaded, dict) else None
+
+                if isinstance(value, int) and value > 0:
+                    migrated[name] = value
+
+            config_data["guilds"] = {
+                str(RRP_GUILD_ID): migrated
+            }
+            config_data["rrp_guild_id"] = str(RRP_GUILD_ID)
+
+        # Ensure RRP has its original configuration if not already saved.
+        rrp_key = str(RRP_GUILD_ID)
+
+        if rrp_key not in config_data["guilds"]:
+            config_data["guilds"][rrp_key] = DEFAULT_CONFIG.copy()
+
+        # Ensure your own server starts with empty settings.
+        my_key = str(MY_GUILD_ID)
+
+        if my_key not in config_data["guilds"]:
+            config_data["guilds"][my_key] = EMPTY_CONFIG.copy()
+
+        # Normalize every guild configuration.
+        for guild_id, settings in config_data["guilds"].items():
+            normalized = EMPTY_CONFIG.copy()
+
+            if isinstance(settings, dict):
+                for name in CONFIG_SETTINGS:
+                    value = settings.get(name, 0)
+
+                    try:
+                        value = int(value)
+                    except (TypeError, ValueError):
+                        value = 0
+
+                    normalized[name] = value if value > 0 else 0
+
+            config_data["guilds"][guild_id] = normalized
+
+        save_config()
+
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
+        print(f"Could not load configuration: {error}")
 
 
-def reset_config():
-    """Restore all settings to their original values."""
-    for name, value in DEFAULT_CONFIG.items():
-        globals()[name] = value
+def get_config(guild):
+    if guild is None:
+        return EMPTY_CONFIG.copy()
+
+    guild_id = str(guild.id)
+
+    if guild_id not in config_data["guilds"]:
+        if guild.id == RRP_GUILD_ID:
+            config_data["guilds"][guild_id] = DEFAULT_CONFIG.copy()
+        else:
+            config_data["guilds"][guild_id] = EMPTY_CONFIG.copy()
+
+        save_config()
+
+    return config_data["guilds"][guild_id]
+
+
+def get_setting(guild, name):
+    return get_config(guild).get(name, 0)
+
+
+def set_setting(guild, name, value):
+    if guild is None or name not in CONFIG_SETTINGS:
+        raise ValueError("Invalid server or configuration setting.")
+
+    value = int(value)
+
+    if value < 0:
+        raise ValueError("Invalid configuration ID.")
+
+    get_config(guild)[name] = value
+    save_config()
+
+
+def reset_config(guild):
+    if guild.id == RRP_GUILD_ID:
+        config_data["guilds"][str(guild.id)] = DEFAULT_CONFIG.copy()
+    else:
+        config_data["guilds"][str(guild.id)] = EMPTY_CONFIG.copy()
 
     save_config()
 
 
 load_config()
 
-# ==========================================
+# ==================================================
 # COLOURS
-# ==========================================
+# ==================================================
 
 RED = discord.Colour.red()
 ORANGE = discord.Colour.orange()
@@ -160,9 +242,9 @@ GREEN = discord.Colour.green()
 BLUE = discord.Colour.blue()
 PURPLE = discord.Colour.purple()
 
-# ==========================================
+# ==================================================
 # BOT SETUP
-# ==========================================
+# ==================================================
 
 intents = discord.Intents.default()
 intents.guilds = True
@@ -176,19 +258,9 @@ bot = commands.Bot(
 views_registered = False
 confirmed_retirement_messages = set()
 
-# ==========================================
-# HELPER FUNCTIONS
-# ==========================================
-
-def has_access(interaction, role_id):
-    if not isinstance(interaction.user, discord.Member):
-        return False
-
-    if interaction.user.guild_permissions.administrator:
-        return True
-
-    return any(role.id == role_id for role in interaction.user.roles)
-
+# ==================================================
+# GENERAL HELPERS
+# ==================================================
 
 def make_embed(title, colour, description=None):
     embed = discord.Embed(
@@ -219,9 +291,7 @@ def add_proofs(embed, attachments):
 
     for attachment in attachments:
         if attachment is not None:
-            filename = discord.utils.escape_markdown(
-                attachment.filename
-            )
+            filename = discord.utils.escape_markdown(attachment.filename)
             links.append(f"[{filename}]({attachment.url})")
 
     if links:
@@ -232,33 +302,70 @@ def add_proofs(embed, attachments):
         )
 
 
-async def get_channel(channel_id):
-    channel = bot.get_channel(channel_id)
+def has_access(interaction, setting_name):
+    if not isinstance(interaction.user, discord.Member):
+        return False
 
-    if channel is None:
-        try:
-            channel = await bot.fetch_channel(channel_id)
-        except discord.HTTPException as error:
-            print(f"Channel lookup failed: {error}")
-            return None
+    if interaction.user.guild_permissions.administrator:
+        return True
+
+    role_id = get_setting(interaction.guild, setting_name)
+
+    if not role_id:
+        return False
+
+    return any(role.id == role_id for role in interaction.user.roles)
+
+
+def get_role(guild, setting_name):
+    role_id = get_setting(guild, setting_name)
+
+    if not role_id:
+        raise ValueError(
+            f"{ROLE_SETTINGS[setting_name]} is not configured. "
+            "Use /config first."
+        )
+
+    role = guild.get_role(role_id)
+
+    if role is None:
+        raise ValueError(
+            f"{ROLE_SETTINGS[setting_name]} was not found in this server."
+        )
+
+    return role
+
+
+def get_channel(guild, setting_name):
+    channel_id = get_setting(guild, setting_name)
+
+    if not channel_id:
+        return None
+
+    channel = guild.get_channel(channel_id)
+
+    if not isinstance(channel, discord.TextChannel):
+        return None
+
+    # Prevent cross-server channel access.
+    if channel.guild.id != guild.id:
+        return None
 
     return channel
 
 
-async def send_channel_message(guild, channel_id, embed):
-    channel = guild.get_channel(channel_id)
+async def send_channel_message(guild, setting_name, embed):
+    channel = get_channel(guild, setting_name)
 
     if channel is None:
-        channel = await get_channel(channel_id)
-
-    if channel is None:
+        print(f"Channel not configured or unavailable: {setting_name}")
         return False
 
     try:
         await channel.send(embed=embed)
         return True
     except discord.HTTPException as error:
-        print(f"Message failed in {channel_id}: {error}")
+        print(f"Message failed in {setting_name}: {error}")
         return False
 
 
@@ -274,19 +381,21 @@ async def send_dm(user_id, embed):
 
 async def send_notifications(
     guild,
-    public_channel,
-    log_channel,
+    public_setting,
+    log_setting,
     public_embed,
     log_embed,
     user_id,
     dm_embed
 ):
     public_sent = await send_channel_message(
-        guild, public_channel, public_embed
+        guild, public_setting, public_embed
     )
+
     log_sent = await send_channel_message(
-        guild, log_channel, log_embed
+        guild, log_setting, log_embed
     )
+
     dm_sent = await send_dm(user_id, dm_embed)
 
     return public_sent, log_sent, dm_sent
@@ -301,8 +410,8 @@ def notification_result(public_sent, log_sent, dm_sent):
     )
 
 
-async def log_action(message):
-    channel = await get_channel(LOG_CHANNEL)
+async def log_action(guild, message):
+    channel = get_channel(guild, "LOG_CHANNEL")
 
     if channel:
         try:
@@ -311,13 +420,33 @@ async def log_action(message):
             print(f"Log failed: {error}")
 
 
-async def get_role(guild, role_id):
-    role = guild.get_role(role_id)
+def require_settings(interaction, *names):
+    for name in names:
+        value = get_setting(interaction.guild, name)
 
-    if role is None:
-        raise ValueError(f"Role {role_id} not found.")
+        if not value:
+            label = CONFIG_SETTINGS[name]
+            return f"Please configure **{label}** in `/config` first."
 
-    return role
+        if name in CHANNEL_SETTINGS:
+            channel = interaction.guild.get_channel(value)
+
+            if not isinstance(channel, discord.TextChannel):
+                return (
+                    f"**{CHANNEL_SETTINGS[name]}** is invalid or unavailable. "
+                    "Please select it again in `/config`."
+                )
+
+        else:
+            role = interaction.guild.get_role(value)
+
+            if role is None:
+                return (
+                    f"**{ROLE_SETTINGS[name]}** is invalid or unavailable. "
+                    "Please select it again in `/config`."
+                )
+
+    return None
 
 
 def allowed_training():
@@ -325,20 +454,14 @@ def allowed_training():
         if interaction.guild is None:
             return False
 
-        if not isinstance(interaction.user, discord.Member):
-            return False
-
-        return (
-            interaction.user.guild_permissions.administrator
-            or has_access(interaction, TRAINING_TEAM)
-        )
+        return has_access(interaction, "TRAINING_TEAM")
 
     return app_commands.check(predicate)
 
 
-# ==========================================
+# ==================================================
 # CONFIGURATION PANEL
-# ==========================================
+# ==================================================
 
 def is_config_admin(interaction):
     return (
@@ -347,139 +470,165 @@ def is_config_admin(interaction):
     )
 
 
-def make_config_embed():
+def make_config_embed(guild):
     embed = make_embed(
-        "RRP CONFIGURATION",
+        "SERVER CONFIGURATION",
         BLUE,
-        "Current bot channel and role settings."
+        f"Configuration for **{guild.name}**."
     )
 
+    settings = get_config(guild)
+
     for name, label in CHANNEL_SETTINGS.items():
+        channel_id = settings.get(name, 0)
+        channel = guild.get_channel(channel_id) if channel_id else None
+
+        value = channel.mention if channel else "Not configured"
+
         embed.add_field(
             name=f"Channel: {label}",
-            value=f"`{globals()[name]}`",
+            value=value,
             inline=False
         )
 
     for name, label in ROLE_SETTINGS.items():
+        role_id = settings.get(name, 0)
+        role = guild.get_role(role_id) if role_id else None
+
+        value = role.mention if role else "Not configured"
+
         embed.add_field(
             name=f"Role: {label}",
-            value=f"`{globals()[name]}`",
+            value=value,
             inline=False
         )
 
     return embed
 
 
-class ConfigEditModal(discord.ui.Modal):
+class ConfigPickerView(discord.ui.View):
+
+    def __init__(self, setting_name):
+        super().__init__(timeout=180)
+        self.setting_name = setting_name
+
+        if setting_name in CHANNEL_SETTINGS:
+            self.add_item(ConfigChannelPicker(setting_name))
+        else:
+            self.add_item(ConfigRolePicker(setting_name))
+
+
+class ConfigChannelPicker(discord.ui.ChannelSelect):
 
     def __init__(self, setting_name):
         self.setting_name = setting_name
 
-        label = CONFIG_SETTINGS[setting_name]
-
         super().__init__(
-            title=f"Edit {label}",
-            timeout=180
+            placeholder="Select a text channel...",
+            channel_types=[discord.ChannelType.text],
+            min_values=1,
+            max_values=1
         )
 
-        self.new_id = discord.ui.TextInput(
-            label="New Discord ID",
-            placeholder="Enter the numeric ID",
-            required=True,
-            min_length=1,
-            max_length=25
-        )
-
-        self.add_item(self.new_id)
-
-    async def on_submit(self, interaction):
+    async def callback(self, interaction):
         if not is_config_admin(interaction):
             return await interaction.response.send_message(
                 "Only server administrators can edit configuration.",
                 ephemeral=True
             )
 
-        try:
-            new_id = int(str(self.new_id.value).strip())
+        channel = self.values[0]
 
-            if new_id <= 0:
-                raise ValueError
-
-        except ValueError:
+        if channel.guild.id != interaction.guild.id:
             return await interaction.response.send_message(
-                "Please enter a valid positive numeric ID.",
+                "You can only select a channel from this server.",
                 ephemeral=True
             )
 
-        guild = interaction.guild
-
-        if self.setting_name in CHANNEL_SETTINGS:
-            target = guild.get_channel(new_id)
-
-            if target is None:
-                try:
-                    target = await bot.fetch_channel(new_id)
-                except discord.HTTPException:
-                    target = None
-
-            if not isinstance(target, discord.TextChannel):
-                return await interaction.response.send_message(
-                    "That ID is not a text channel in this server.",
-                    ephemeral=True
-                )
-
-        else:
-            target = guild.get_role(new_id)
-
-            if target is None:
-                return await interaction.response.send_message(
-                    "That role was not found in this server.",
-                    ephemeral=True
-                )
-
-        old_value = globals()[self.setting_name]
-        globals()[self.setting_name] = new_id
-
         try:
-            save_config()
-        except (OSError, TypeError, ValueError) as error:
-            globals()[self.setting_name] = old_value
-
+            set_setting(
+                interaction.guild,
+                self.setting_name,
+                channel.id
+            )
+        except (OSError, ValueError) as error:
             return await interaction.response.send_message(
-                f"Could not save the configuration: {error}",
+                f"Could not save configuration: {error}",
                 ephemeral=True
             )
 
-        embed = make_embed(
-            "CONFIGURATION UPDATED",
-            GREEN,
-            f"**{CONFIG_SETTINGS[self.setting_name]}** was updated."
-        )
-
-        add_field(embed, "New ID", new_id)
-        add_field(embed, "Updated By", interaction.user.mention)
-
-        await interaction.response.send_message(
-            embed=embed,
-            ephemeral=True
+        await interaction.response.edit_message(
+            content=(
+                f"**{CHANNEL_SETTINGS[self.setting_name]}** updated to "
+                f"{channel.mention}."
+            ),
+            view=None
         )
 
 
-class ConfigSelect(discord.ui.Select):
+class ConfigRolePicker(discord.ui.RoleSelect):
 
-    def __init__(self, settings, placeholder):
-        options = [
-            discord.SelectOption(
-                label=label,
-                value=name,
-                description=f"Current ID: {globals()[name]}"
-            )
-            for name, label in settings.items()
-        ]
+    def __init__(self, setting_name):
+        self.setting_name = setting_name
 
         super().__init__(
-            placeholder=placeholder,
+            placeholder="Select a server role...",
+            min_values=1,
+            max_values=1
+        )
+
+    async def callback(self, interaction):
+        if not is_config_admin(interaction):
+            return await interaction.response.send_message(
+                "Only server administrators can edit configuration.",
+                ephemeral=True
+            )
+
+        role = self.values[0]
+
+        if role.guild.id != interaction.guild.id:
+            return await interaction.response.send_message(
+                "You can only select a role from this server.",
+                ephemeral=True
+            )
+
+        try:
+            set_setting(
+                interaction.guild,
+                self.setting_name,
+                role.id
+            )
+        except (OSError, ValueError) as error:
+            return await interaction.response.send_message(
+                f"Could not save configuration: {error}",
+                ephemeral=True
+            )
+
+        await interaction.response.edit_message(
+            content=(
+                f"**{ROLE_SETTINGS[self.setting_name]}** updated to "
+                f"{role.mention}."
+            ),
+            view=None
+        )
+
+
+class ConfigSettingSelect(discord.ui.Select):
+
+    def __init__(self):
+        options = []
+
+        for name, label in CONFIG_SETTINGS.items():
+            options.append(
+                discord.SelectOption(
+                    label=label,
+                    value=name,
+                    description=f"Edit {label}"
+                )
+            )
+
+        super().__init__(
+            placeholder="Choose a setting to edit...",
             min_values=1,
             max_values=1,
             options=options
@@ -492,8 +641,13 @@ class ConfigSelect(discord.ui.Select):
                 ephemeral=True
             )
 
-        await interaction.response.send_modal(
-            ConfigEditModal(self.values[0])
+        setting_name = self.values[0]
+        label = CONFIG_SETTINGS[setting_name]
+
+        await interaction.response.send_message(
+            f"Select a value for **{label}**:",
+            view=ConfigPickerView(setting_name),
+            ephemeral=True
         )
 
 
@@ -514,8 +668,8 @@ class ConfigResetConfirm(discord.ui.View):
             )
 
         try:
-            reset_config()
-        except (OSError, TypeError, ValueError) as error:
+            reset_config(interaction.guild)
+        except (OSError, ValueError) as error:
             return await interaction.response.send_message(
                 f"Reset failed: {error}",
                 ephemeral=True
@@ -524,8 +678,13 @@ class ConfigResetConfirm(discord.ui.View):
         for item in self.children:
             item.disabled = True
 
+        if interaction.guild.id == RRP_GUILD_ID:
+            message = "RRP configuration restored to its original settings."
+        else:
+            message = "This server's configuration has been cleared."
+
         await interaction.response.edit_message(
-            content="Configuration successfully reset to the original IDs.",
+            content=message,
             view=self
         )
 
@@ -553,25 +712,12 @@ class ConfigurationPanel(discord.ui.View):
 
     def __init__(self):
         super().__init__(timeout=300)
-
-        self.add_item(
-            ConfigSelect(
-                CHANNEL_SETTINGS,
-                "Edit a channel setting..."
-            )
-        )
-
-        self.add_item(
-            ConfigSelect(
-                ROLE_SETTINGS,
-                "Edit a role setting..."
-            )
-        )
+        self.add_item(ConfigSettingSelect())
 
     @discord.ui.button(
         label="View Configuration",
         style=discord.ButtonStyle.primary,
-        row=2
+        row=1
     )
     async def view_config(self, interaction, button):
         if not is_config_admin(interaction):
@@ -581,14 +727,14 @@ class ConfigurationPanel(discord.ui.View):
             )
 
         await interaction.response.send_message(
-            embed=make_config_embed(),
+            embed=make_config_embed(interaction.guild),
             ephemeral=True
         )
 
     @discord.ui.button(
         label="Reset Configuration",
         style=discord.ButtonStyle.danger,
-        row=2
+        row=1
     )
     async def reset_config_button(self, interaction, button):
         if not is_config_admin(interaction):
@@ -598,7 +744,7 @@ class ConfigurationPanel(discord.ui.View):
             )
 
         await interaction.response.send_message(
-            "Are you sure you want to reset every channel and role ID?",
+            "Are you sure you want to reset this server's configuration?",
             view=ConfigResetConfirm(),
             ephemeral=True
         )
@@ -606,7 +752,7 @@ class ConfigurationPanel(discord.ui.View):
 
 @bot.tree.command(
     name="config",
-    description="Open the RRP bot configuration panel."
+    description="Open this server's bot configuration panel."
 )
 @app_commands.guild_only()
 async def config_command(interaction: discord.Interaction):
@@ -616,14 +762,17 @@ async def config_command(interaction: discord.Interaction):
             ephemeral=True
         )
 
+    get_config(interaction.guild)
+
     await interaction.response.send_message(
         embed=make_embed(
-            "RRP CONFIGURATION PANEL",
+            "SERVER CONFIGURATION PANEL",
             BLUE,
             (
-                "Use the dropdown menus to edit channel and role IDs.\n\n"
-                "Use **View Configuration** to see current settings.\n"
-                "Use **Reset Configuration** to restore original settings."
+                "Use the dropdown to select a setting.\n"
+                "Then choose a channel or role from this server.\n\n"
+                "**View Configuration:** See current settings.\n"
+                "**Reset Configuration:** Reset this server's settings."
             )
         ),
         view=ConfigurationPanel(),
@@ -631,9 +780,9 @@ async def config_command(interaction: discord.Interaction):
     )
 
 
-# ==========================================
-# COMMAND REMOVAL CONFIRMATION BUTTON
-# ==========================================
+# ==================================================
+# COMMAND REMOVAL CONFIRMATION
+# ==================================================
 
 class CommandRemovalView(discord.ui.View):
 
@@ -658,9 +807,10 @@ class CommandRemovalView(discord.ui.View):
                 ephemeral=True
             )
 
-        if not any(
-            role.id == FOUNDERSHIP_ROLE
-            for role in interaction.user.roles
+        role_id = get_setting(interaction.guild, "FOUNDERSHIP_ROLE")
+
+        if not role_id or not any(
+            role.id == role_id for role in interaction.user.roles
         ):
             return await interaction.response.send_message(
                 "Only Foundership can confirm this removal.",
@@ -700,9 +850,9 @@ class CommandRemovalView(discord.ui.View):
         )
 
 
-# ==========================================
-# RETIREMENT CONFIRMATION BUTTON
-# ==========================================
+# ==================================================
+# RETIREMENT CONFIRMATION
+# ==================================================
 
 class RetirementConfirmView(discord.ui.View):
 
@@ -721,9 +871,11 @@ class RetirementConfirmView(discord.ui.View):
                 ephemeral=True
             )
 
-        has_confirmation_role = any(
-            role.id == RETIREMENT_PING_ROLE
-            for role in interaction.user.roles
+        role_id = get_setting(interaction.guild, "RETIREMENT_PING_ROLE")
+
+        has_confirmation_role = (
+            role_id
+            and any(role.id == role_id for role in interaction.user.roles)
         )
 
         if not has_confirmation_role:
@@ -799,7 +951,7 @@ class RetirementConfirmView(discord.ui.View):
 
             await send_channel_message(
                 interaction.guild,
-                RETIREMENT_LOG_CHANNEL,
+                "RETIREMENT_LOG_CHANNEL",
                 log_embed
             )
 
@@ -821,9 +973,9 @@ class RetirementConfirmView(discord.ui.View):
                 pass
 
 
-# ==========================================
+# ==================================================
 # SERVER ANNOUNCEMENT BUTTONS
-# ==========================================
+# ==================================================
 
 class ServerAnnouncementView(discord.ui.View):
 
@@ -851,9 +1003,9 @@ class ServerAnnouncementView(discord.ui.View):
         )
 
 
-# ==========================================
+# ==================================================
 # 1. BLACKLIST USER
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="blacklist-user",
@@ -889,10 +1041,21 @@ async def blacklist_user(
     proof4: discord.Attachment = None,
     proof5: discord.Attachment = None
 ):
-    if not has_access(interaction, BLACKLIST_PERMISSION):
+    if not has_access(interaction, "BLACKLIST_PERMISSION"):
         return await interaction.response.send_message(
             "You do not have permission to use this command.",
             ephemeral=True
+        )
+
+    error = require_settings(
+        interaction,
+        "BLACKLIST_PUBLIC_CHANNEL",
+        "BLACKLIST_LOG_CHANNEL"
+    )
+
+    if error:
+        return await interaction.response.send_message(
+            error, ephemeral=True
         )
 
     public_embed = make_embed(
@@ -932,8 +1095,8 @@ async def blacklist_user(
 
     results = await send_notifications(
         interaction.guild,
-        BLACKLIST_PUBLIC_CHANNEL,
-        BLACKLIST_LOG_CHANNEL,
+        "BLACKLIST_PUBLIC_CHANNEL",
+        "BLACKLIST_LOG_CHANNEL",
         public_embed,
         log_embed,
         discord_id,
@@ -946,9 +1109,9 @@ async def blacklist_user(
     )
 
 
-# ==========================================
+# ==================================================
 # 2. BLACKLIST SERVER
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="blacklist-server",
@@ -988,10 +1151,21 @@ async def blacklist_server(
     proof4: discord.Attachment = None,
     proof5: discord.Attachment = None
 ):
-    if not has_access(interaction, BLACKLIST_PERMISSION):
+    if not has_access(interaction, "BLACKLIST_PERMISSION"):
         return await interaction.response.send_message(
             "You do not have permission to use this command.",
             ephemeral=True
+        )
+
+    error = require_settings(
+        interaction,
+        "BLACKLIST_PUBLIC_CHANNEL",
+        "BLACKLIST_LOG_CHANNEL"
+    )
+
+    if error:
+        return await interaction.response.send_message(
+            error, ephemeral=True
         )
 
     public_embed = make_embed(
@@ -1034,8 +1208,8 @@ async def blacklist_server(
 
     results = await send_notifications(
         interaction.guild,
-        BLACKLIST_PUBLIC_CHANNEL,
-        BLACKLIST_LOG_CHANNEL,
+        "BLACKLIST_PUBLIC_CHANNEL",
+        "BLACKLIST_LOG_CHANNEL",
         public_embed,
         log_embed,
         discord_owner_id,
@@ -1048,9 +1222,9 @@ async def blacklist_server(
     )
 
 
-# ==========================================
+# ==================================================
 # 3. TRAINING WARNING
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="training-warning",
@@ -1061,20 +1235,30 @@ async def blacklist_server(
     member="Staff member receiving the warning",
     reason="Reason for the warning"
 )
-async def training_warning(interaction, member: discord.Member, reason: str):
-    if not has_access(interaction, TRAINING_PERMISSION):
+async def training_warning(
+    interaction: discord.Interaction,
+    member: discord.Member,
+    reason: str
+):
+    if not has_access(interaction, "TRAINING_PERMISSION"):
         return await interaction.response.send_message(
             "You do not have permission to use this command.",
             ephemeral=True
         )
 
-    role = interaction.guild.get_role(TRAINING_WARNING_ROLE)
+    error = require_settings(
+        interaction,
+        "TRAINING_WARNING_ROLE",
+        "TRAINING_PUBLIC_CHANNEL",
+        "TRAINING_LOG_CHANNEL"
+    )
 
-    if role is None:
+    if error:
         return await interaction.response.send_message(
-            "Training warning role was not found.",
-            ephemeral=True
+            error, ephemeral=True
         )
+
+    role = get_role(interaction.guild, "TRAINING_WARNING_ROLE")
 
     await interaction.response.defer(ephemeral=True)
 
@@ -1116,8 +1300,8 @@ async def training_warning(interaction, member: discord.Member, reason: str):
 
     results = await send_notifications(
         interaction.guild,
-        TRAINING_PUBLIC_CHANNEL,
-        TRAINING_LOG_CHANNEL,
+        "TRAINING_PUBLIC_CHANNEL",
+        "TRAINING_LOG_CHANNEL",
         public_embed,
         log_embed,
         member.id,
@@ -1130,9 +1314,9 @@ async def training_warning(interaction, member: discord.Member, reason: str):
     )
 
 
-# ==========================================
+# ==================================================
 # 4. TRAINING REMOVAL
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="training-removal",
@@ -1143,21 +1327,32 @@ async def training_warning(interaction, member: discord.Member, reason: str):
     member="Staff member being removed",
     reason="Reason for removal"
 )
-async def training_removal(interaction, member: discord.Member, reason: str):
-    if not has_access(interaction, TRAINING_PERMISSION):
+async def training_removal(
+    interaction: discord.Interaction,
+    member: discord.Member,
+    reason: str
+):
+    if not has_access(interaction, "TRAINING_PERMISSION"):
         return await interaction.response.send_message(
             "You do not have permission to use this command.",
             ephemeral=True
         )
 
-    training_role = interaction.guild.get_role(STAFF_ON_TRAINING)
-    community_role = interaction.guild.get_role(COMMUNITY_MEMBER)
+    error = require_settings(
+        interaction,
+        "STAFF_ON_TRAINING",
+        "COMMUNITY_MEMBER",
+        "TRAINING_PUBLIC_CHANNEL",
+        "TRAINING_LOG_CHANNEL"
+    )
 
-    if training_role is None or community_role is None:
+    if error:
         return await interaction.response.send_message(
-            "A required role was not found.",
-            ephemeral=True
+            error, ephemeral=True
         )
+
+    training_role = get_role(interaction.guild, "STAFF_ON_TRAINING")
+    community_role = get_role(interaction.guild, "COMMUNITY_MEMBER")
 
     await interaction.response.defer(ephemeral=True)
 
@@ -1207,8 +1402,8 @@ async def training_removal(interaction, member: discord.Member, reason: str):
 
     results = await send_notifications(
         interaction.guild,
-        TRAINING_PUBLIC_CHANNEL,
-        TRAINING_LOG_CHANNEL,
+        "TRAINING_PUBLIC_CHANNEL",
+        "TRAINING_LOG_CHANNEL",
         public_embed,
         log_embed,
         member.id,
@@ -1221,9 +1416,9 @@ async def training_removal(interaction, member: discord.Member, reason: str):
     )
 
 
-# ==========================================
+# ==================================================
 # 5. TRAINING ANNOUNCEMENT
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="training-announcement",
@@ -1237,20 +1432,25 @@ async def training_removal(interaction, member: discord.Member, reason: str):
 )
 @allowed_training()
 async def training_announcement(
-    interaction,
+    interaction: discord.Interaction,
     host: discord.Member,
     co_host: discord.Member,
     age_group: str
 ):
+    error = require_settings(
+        interaction,
+        "ANNOUNCEMENT_CHANNEL",
+        "STAFF_ON_TRAINING"
+    )
+
+    if error:
+        return await interaction.response.send_message(
+            error, ephemeral=True
+        )
+
     await interaction.response.defer(ephemeral=True)
 
-    channel = await get_channel(ANNOUNCEMENT_CHANNEL)
-
-    if channel is None:
-        return await interaction.followup.send(
-            "Announcement channel not found.",
-            ephemeral=True
-        )
+    channel = get_channel(interaction.guild, "ANNOUNCEMENT_CHANNEL")
 
     embed = discord.Embed(
         title="Training Announcement",
@@ -1263,8 +1463,10 @@ async def training_announcement(
     embed.add_field(name="Age Group", value=age_group)
     embed.set_footer(text="RRP Training Department")
 
+    training_role = get_role(interaction.guild, "STAFF_ON_TRAINING")
+
     message = await channel.send(
-        content=f"<@&{STAFF_ON_TRAINING}>",
+        content=training_role.mention,
         embed=embed,
         allowed_mentions=discord.AllowedMentions(roles=True)
     )
@@ -1274,6 +1476,7 @@ async def training_announcement(
     )
 
     await log_action(
+        interaction.guild,
         f"Training announced by {interaction.user.mention}. "
         f"Host: {host.mention} | Co-host: {co_host.mention}"
     )
@@ -1285,9 +1488,9 @@ async def training_announcement(
     )
 
 
-# ==========================================
+# ==================================================
 # 6. TRAINING CANCELLED
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="training-cancelled",
@@ -1302,7 +1505,7 @@ async def training_announcement(
 )
 @allowed_training()
 async def training_cancelled(
-    interaction,
+    interaction: discord.Interaction,
     host: discord.Member,
     co_host: discord.Member,
     reason: str,
@@ -1330,6 +1533,7 @@ async def training_cancelled(
     await interaction.channel.edit(locked=True, archived=True)
 
     await log_action(
+        interaction.guild,
         f"Training cancelled by {interaction.user.mention}."
     )
 
@@ -1339,9 +1543,9 @@ async def training_cancelled(
     )
 
 
-# ==========================================
+# ==================================================
 # 7. TRAINING COMPLETE
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="training-complete",
@@ -1356,7 +1560,7 @@ async def training_cancelled(
 )
 @allowed_training()
 async def training_complete(
-    interaction,
+    interaction: discord.Interaction,
     host: discord.Member,
     co_host: discord.Member,
     trainee: discord.Member,
@@ -1384,6 +1588,7 @@ async def training_complete(
     await interaction.channel.edit(locked=True, archived=True)
 
     await log_action(
+        interaction.guild,
         f"Training completed by {interaction.user.mention}."
     )
 
@@ -1393,9 +1598,9 @@ async def training_complete(
     )
 
 
-# ==========================================
+# ==================================================
 # TRAINING RESULT HELPER
-# ==========================================
+# ==================================================
 
 async def training_result(
     interaction,
@@ -1406,20 +1611,35 @@ async def training_result(
     note,
     passed
 ):
+    error = require_settings(
+        interaction,
+        "STAFF_ON_TRAINING",
+        "STAFF_TEAM",
+        "JUNIOR_MODERATOR",
+        "COMMUNITY_MEMBER",
+        "RESULTS_CHANNEL"
+    )
+
+    if error:
+        return await interaction.response.send_message(
+            error, ephemeral=True
+        )
+
     await interaction.response.defer(ephemeral=True)
     guild = interaction.guild
 
     try:
-        staff_training = await get_role(guild, STAFF_ON_TRAINING)
-        staff_team = await get_role(guild, STAFF_TEAM)
-        junior_mod = await get_role(guild, JUNIOR_MODERATOR)
-        community = await get_role(guild, COMMUNITY_MEMBER)
+        staff_training = get_role(guild, "STAFF_ON_TRAINING")
+        staff_team = get_role(guild, "STAFF_TEAM")
+        junior_mod = get_role(guild, "JUNIOR_MODERATOR")
+        community = get_role(guild, "COMMUNITY_MEMBER")
 
         if passed:
             await trainee.remove_roles(
                 staff_training,
                 reason="Training passed"
             )
+
             await trainee.add_roles(
                 staff_team,
                 junior_mod,
@@ -1443,6 +1663,7 @@ async def training_result(
                 staff_training,
                 reason="Training failed"
             )
+
             await trainee.add_roles(
                 community,
                 reason="Training failed"
@@ -1480,7 +1701,7 @@ async def training_result(
     embed.add_field(name="Note", value=note, inline=False)
     embed.set_footer(text=role_message)
 
-    channel = await get_channel(RESULTS_CHANNEL)
+    channel = get_channel(guild, "RESULTS_CHANNEL")
 
     if channel is None:
         return await interaction.followup.send(
@@ -1491,6 +1712,7 @@ async def training_result(
     await channel.send(embed=embed)
 
     await log_action(
+        guild,
         f"{title} | Trainee: {trainee.mention} | "
         f"Processed by: {interaction.user.mention}"
     )
@@ -1501,9 +1723,9 @@ async def training_result(
     )
 
 
-# ==========================================
+# ==================================================
 # 8. TRAINING PASSED
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="training-passed",
@@ -1519,7 +1741,7 @@ async def training_result(
 )
 @allowed_training()
 async def training_passed(
-    interaction,
+    interaction: discord.Interaction,
     host: discord.Member,
     co_host: discord.Member,
     trainee: discord.Member,
@@ -1537,9 +1759,9 @@ async def training_passed(
     )
 
 
-# ==========================================
+# ==================================================
 # 9. TRAINING FAILED
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="training-failed",
@@ -1555,7 +1777,7 @@ async def training_passed(
 )
 @allowed_training()
 async def training_failed(
-    interaction,
+    interaction: discord.Interaction,
     host: discord.Member,
     co_host: discord.Member,
     trainee: discord.Member,
@@ -1573,9 +1795,9 @@ async def training_failed(
     )
 
 
-# ==========================================
+# ==================================================
 # 10. COMMAND REMOVAL
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="command-removal",
@@ -1592,7 +1814,7 @@ async def training_failed(
     reason="Reason for command removal"
 )
 async def command_removal(
-    interaction,
+    interaction: discord.Interaction,
     member: discord.Member,
     user_name: str,
     user_id: str,
@@ -1601,13 +1823,25 @@ async def command_removal(
     roblox_id: str,
     reason: str
 ):
-    if not has_access(interaction, COMMAND_REMOVAL_PERMISSION):
+    if not has_access(interaction, "COMMAND_REMOVAL_PERMISSION"):
         return await interaction.response.send_message(
             "You do not have permission to use this command.",
             ephemeral=True
         )
 
+    error = require_settings(
+        interaction,
+        "FOUNDERSHIP_ROLE"
+    )
+
+    if error:
+        return await interaction.response.send_message(
+            error, ephemeral=True
+        )
+
     await interaction.response.defer(ephemeral=True)
+
+    foundership_id = get_setting(interaction.guild, "FOUNDERSHIP_ROLE")
 
     embed = make_embed(
         "COMMAND REMOVAL",
@@ -1626,7 +1860,7 @@ async def command_removal(
 
     try:
         await interaction.channel.send(
-            content=f"<@&{FOUNDERSHIP_ROLE}>",
+            content=f"<@&{foundership_id}>",
             embed=embed,
             view=CommandRemovalView(),
             allowed_mentions=discord.AllowedMentions(roles=True)
@@ -1643,9 +1877,9 @@ async def command_removal(
     )
 
 
-# ==========================================
+# ==================================================
 # 11. RETIREMENT
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="retirement",
@@ -1663,7 +1897,7 @@ async def command_removal(
     tributes="Tributes or farewell message"
 )
 async def retirement(
-    interaction,
+    interaction: discord.Interaction,
     member: discord.Member,
     rank: str,
     roblox_display: str,
@@ -1679,16 +1913,23 @@ async def retirement(
             ephemeral=True
         )
 
-    if not (
-        interaction.user.guild_permissions.administrator
-        or any(
-            role.id == RETIREMENT_PERMISSION
-            for role in interaction.user.roles
-        )
-    ):
+    if not has_access(interaction, "RETIREMENT_PERMISSION"):
         return await interaction.response.send_message(
             "You do not have permission to use this command.",
             ephemeral=True
+        )
+
+    error = require_settings(
+        interaction,
+        "RETIREMENT_PUBLIC_CHANNEL",
+        "RETIREMENT_LOG_CHANNEL",
+        "RETIREMENT_REQUEST_CHANNEL",
+        "RETIREMENT_PING_ROLE"
+    )
+
+    if error:
+        return await interaction.response.send_message(
+            error, ephemeral=True
         )
 
     await interaction.response.defer(ephemeral=True)
@@ -1766,31 +2007,41 @@ async def retirement(
 
     public_sent = await send_channel_message(
         interaction.guild,
-        RETIREMENT_PUBLIC_CHANNEL,
+        "RETIREMENT_PUBLIC_CHANNEL",
         public_embed
     )
 
     log_sent = await send_channel_message(
         interaction.guild,
-        RETIREMENT_LOG_CHANNEL,
+        "RETIREMENT_LOG_CHANNEL",
         log_embed
     )
 
     dm_sent = await send_dm(member.id, dm_embed)
 
     request_sent = False
-    request_channel = await get_channel(RETIREMENT_REQUEST_CHANNEL)
+    request_channel = get_channel(
+        interaction.guild,
+        "RETIREMENT_REQUEST_CHANNEL"
+    )
 
     if request_channel:
         try:
+            ping_role = get_role(
+                interaction.guild,
+                "RETIREMENT_PING_ROLE"
+            )
+
             await request_channel.send(
-                content=f"<@&{RETIREMENT_PING_ROLE}>",
+                content=ping_role.mention,
                 embed=request_embed,
                 view=RetirementConfirmView(),
                 allowed_mentions=discord.AllowedMentions(roles=True)
             )
+
             request_sent = True
-        except discord.HTTPException as error:
+
+        except (discord.HTTPException, ValueError) as error:
             print(f"Retirement request failed: {error}")
 
     await interaction.followup.send(
@@ -1803,31 +2054,44 @@ async def retirement(
     )
 
 
-# ==========================================
+# ==================================================
 # 12. SERVER STARTUP
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="server-startup",
-    description="Announce that the RRP server is starting."
+    description="Announce that the server is starting."
 )
 @app_commands.guild_only()
-async def server_startup(interaction):
-    if not has_access(interaction, SERVER_ANNOUNCEMENT_PERMISSION):
+async def server_startup(interaction: discord.Interaction):
+    if not has_access(interaction, "SERVER_ANNOUNCEMENT_PERMISSION"):
         return await interaction.response.send_message(
             "You do not have permission to use this command.",
             ephemeral=True
         )
 
+    error = require_settings(
+        interaction,
+        "SERVER_ANNOUNCEMENT_CHANNEL",
+        "SERVER_PING_ROLE"
+    )
+
+    if error:
+        return await interaction.response.send_message(
+            error, ephemeral=True
+        )
+
     await interaction.response.defer(ephemeral=True)
 
-    channel = await get_channel(SERVER_ANNOUNCEMENT_CHANNEL)
+    channel = get_channel(
+        interaction.guild,
+        "SERVER_ANNOUNCEMENT_CHANNEL"
+    )
 
-    if channel is None:
-        return await interaction.followup.send(
-            "Server announcement channel not found.",
-            ephemeral=True
-        )
+    ping_role = get_role(
+        interaction.guild,
+        "SERVER_PING_ROLE"
+    )
 
     embed = make_embed(
         "🚨 SERVER STARTUP",
@@ -1841,7 +2105,7 @@ async def server_startup(interaction):
 
     try:
         message = await channel.send(
-            content=f"<@&{SERVER_PING_ROLE}>",
+            content=ping_role.mention,
             embed=embed,
             view=ServerAnnouncementView(),
             allowed_mentions=discord.AllowedMentions(roles=True)
@@ -1858,37 +2122,50 @@ async def server_startup(interaction):
     )
 
 
-# ==========================================
+# ==================================================
 # 13. SERVER STATUS
-# ==========================================
+# ==================================================
 
 @bot.tree.command(
     name="server-status",
-    description="Announce the current RRP server status."
+    description="Announce the current server status."
 )
 @app_commands.guild_only()
 @app_commands.describe(
     player_count="Current number of players in the server"
 )
 async def server_status(
-    interaction,
+    interaction: discord.Interaction,
     player_count: app_commands.Range[int, 0, 100000]
 ):
-    if not has_access(interaction, SERVER_ANNOUNCEMENT_PERMISSION):
+    if not has_access(interaction, "SERVER_ANNOUNCEMENT_PERMISSION"):
         return await interaction.response.send_message(
             "You do not have permission to use this command.",
             ephemeral=True
         )
 
+    error = require_settings(
+        interaction,
+        "SERVER_ANNOUNCEMENT_CHANNEL",
+        "SERVER_PING_ROLE"
+    )
+
+    if error:
+        return await interaction.response.send_message(
+            error, ephemeral=True
+        )
+
     await interaction.response.defer(ephemeral=True)
 
-    channel = await get_channel(SERVER_ANNOUNCEMENT_CHANNEL)
+    channel = get_channel(
+        interaction.guild,
+        "SERVER_ANNOUNCEMENT_CHANNEL"
+    )
 
-    if channel is None:
-        return await interaction.followup.send(
-            "Server announcement channel not found.",
-            ephemeral=True
-        )
+    ping_role = get_role(
+        interaction.guild,
+        "SERVER_PING_ROLE"
+    )
 
     embed = make_embed(
         "📊 SERVER STATUS",
@@ -1903,7 +2180,7 @@ async def server_status(
 
     try:
         message = await channel.send(
-            content=f"<@&{SERVER_PING_ROLE}>",
+            content=ping_role.mention,
             embed=embed,
             view=ServerAnnouncementView(),
             allowed_mentions=discord.AllowedMentions(roles=True)
@@ -1920,13 +2197,17 @@ async def server_status(
     )
 
 
-# ==========================================
+# ==================================================
 # BOT STARTUP
-# ==========================================
+# ==================================================
 
 @bot.event
 async def on_ready():
     global views_registered
+
+    # Ensure both configured guilds have their own settings.
+    get_config(bot.get_guild(RRP_GUILD_ID)) if bot.get_guild(RRP_GUILD_ID) else None
+    get_config(bot.get_guild(MY_GUILD_ID)) if bot.get_guild(MY_GUILD_ID) else None
 
     if not views_registered:
         bot.add_view(CommandRemovalView())
@@ -1941,12 +2222,12 @@ async def on_ready():
         print(f"Command sync failed: {error}")
 
     print(f"Logged in as {bot.user}")
-    print("RRP Combined Bot is ready!")
+    print("Multi-server RRP Combined Bot is ready!")
 
 
-# ==========================================
+# ==================================================
 # START BOT
-# ==========================================
+# ==================================================
 
 if not TOKEN:
     raise RuntimeError("DISCORD_TOKEN is missing!")
